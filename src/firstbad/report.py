@@ -50,8 +50,7 @@ def answer_rows(result: Result) -> list[tuple[str, str]]:
         rows.append(
             (
                 "Broke in",
-                f"{result.present_since_oldest} or earlier "
-                "(the oldest release that could run the test)",
+                f"{result.present_since_oldest} or earlier (no older release showed a result)",
             )
         )
     if result.fixed:
