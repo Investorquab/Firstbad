@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 
 from conftest import LocalEnvs
@@ -46,8 +45,7 @@ BUG = "total = 1\nassert total == 2, 'total is wrong'\n"
 FINE = "print('fine')\n"
 
 
-def test_agent_reproduces_and_ledger_confirms(tmp_path, openminion_config, monkeypatch):
-    monkeypatch.delenv("OPENMINION_BRAIN_MAX_ELAPSED_MS", raising=False)
+def test_agent_reproduces_and_ledger_confirms(tmp_path, openminion_config):
     steps = [
         call("write_test", {"code": BUG, "symptom": "total is wrong"}, "c1"),
         call("run_test", {"version": "1.2"}, "c2"),
@@ -68,7 +66,6 @@ def test_agent_reproduces_and_ledger_confirms(tmp_path, openminion_config, monke
     assert draft.verdict.reason == "AssertionError: total is wrong"
     assert [e.tool for e in draft.ledger] == ["write_test", "run_test"]
     assert "run_test" in approvals  # running code goes through OpenMinion's approval
-    assert os.environ["OPENMINION_BRAIN_MAX_ELAPSED_MS"] == "600000"  # the turn limit follows
 
 
 def test_model_claim_without_ledger_is_rejected(tmp_path, openminion_config):

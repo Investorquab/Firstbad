@@ -341,8 +341,6 @@ def write_test_with_agent(
     from openminion import Agent, tool
 
     os.environ.setdefault("OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS", str(TOKEN_BUDGET))
-    # The brain has its own turn limit (300 s by default) that timeout_seconds does not raise.
-    os.environ.setdefault("OPENMINION_BRAIN_MAX_ELAPSED_MS", str(int(timeout_seconds * 1000)))
     protocol = PROTOCOL.format(package=writer.package)
     instructions = INSTRUCTIONS.format(
         package=writer.package,
