@@ -109,13 +109,14 @@ Useful options:
 | `--symptom TEXT` | text that must appear in the failure for it to count as the bug |
 | `--from`, `--to` | limit the range of releases |
 | `--with REQ` | install an extra requirement next to the package (repeatable) |
+| `--env NAME` | pass `NAME` from your shell to the test, or set it with `NAME=VALUE` (repeatable) |
 | `--pre` | include pre-releases (yanked releases are always skipped) |
 | `--out DIR` | write a Markdown and a JSON report |
 | `--plain` | no colours, for logs |
 
 If the bug is only in a few releases and you know one of them, pass it with `--bad`. Without it, FirstBad has to find a bad release by sampling, and a short-lived bug can be missed.
 
-FirstBad installs each release once, in a cache folder (`FIRSTBAD_CACHE`, or your user cache folder by default), and remembers each verdict, so a second run is fast. It uses `uv` when it is installed, and `venv` with `pip` otherwise. Each test runs in an empty temporary folder with an empty home folder, and only a short list of system variables is passed to it. API keys and other secrets in your environment are not.
+FirstBad installs each release once, in a cache folder (`FIRSTBAD_CACHE`, or your user cache folder by default), and remembers each verdict, so a second run is fast. It uses `uv` when it is installed, and `venv` with `pip` otherwise. Each test runs in an empty temporary folder with an empty home folder, and only a short list of system variables is passed to it, plus any you name with `--env`. API keys and other secrets in your environment are not.
 
 ## From a bug report to an answer (needs a model)
 
