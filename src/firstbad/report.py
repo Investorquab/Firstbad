@@ -16,6 +16,8 @@ from .verdict import Status
 
 def marks(result: Result) -> dict[str, str]:
     out = {}
+    if result.unconfirmed:
+        return out
     if result.broke:
         out[result.broke.after] = "broke in"
     elif result.present_since_oldest:
@@ -42,6 +44,12 @@ def answer_rows(result: Result) -> list[tuple[str, str]]:
     if not result.bug_found:
         latest = result.releases[-1]
         return [("Answer", f"No tested release showed the bug (latest tested: {latest}).")]
+    if result.unconfirmed:
+        text = (
+            "Unconfirmed. The test failed on every release it could run on, so it may "
+            "always fail. No release is shown to be good or fixed."
+        )
+        return [("Answer", text)]
     still = {True: "yes", False: "no", None: "unknown"}[result.still_broken]
     where = result.latest.version
     if result.still_broken is None:
@@ -107,6 +115,7 @@ def to_json(result: Result, extra: dict | None = None) -> dict:
         "still_broken": result.still_broken,
         "latest": result.latest.version if result.latest else None,
         "bug_found": result.bug_found,
+        "unconfirmed": result.unconfirmed,
         "broke": boundary(result.broke),
         "fixed": boundary(result.fixed),
         "present_since_oldest": result.present_since_oldest,

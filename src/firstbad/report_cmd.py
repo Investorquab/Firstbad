@@ -258,9 +258,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     result = run_search(
         console, args.package, releases, runner, known_bad=reported, label="FirstBad"
     )
+    result.needs_ok = True
     print_answer(console, result)
     extra = {}
-    if not args.no_explain:
+    if not args.no_explain and not result.unconfirmed:
         extra = explain(
             console,
             result,
@@ -276,14 +277,15 @@ def cmd_report(args: argparse.Namespace) -> int:
             console.print(f"  {extra.get('why', '')}")
         elif extra.get("explain"):
             console.print(f"[dim]Release notes: {extra['explain']}[/dim]")
-    comment = draft_comment(
-        result,
-        draft.test_code,
-        extra.get("quote", ""),
-        extra.get("why", ""),
-        extra.get("notes_url", ""),
-    )
-    (work / "issue-comment.md").write_text(comment, encoding="utf-8")
+    if not result.unconfirmed:
+        comment = draft_comment(
+            result,
+            draft.test_code,
+            extra.get("quote", ""),
+            extra.get("why", ""),
+            extra.get("notes_url", ""),
+        )
+        (work / "issue-comment.md").write_text(comment, encoding="utf-8")
     sections = (
         "## Test FirstBad's agent wrote\n\n"
         f"Symptom: `{draft.symptom}`. Versions of the test: {draft.attempts}.\n\n"
@@ -303,6 +305,9 @@ def cmd_report(args: argparse.Namespace) -> int:
         result, work, test_name="firstbad_test.py", extra=meta, extra_sections=sections
     )
     console.print("\nReport: " + ", ".join(str(p) for p in paths))
+    if result.unconfirmed:
+        console.print("[yellow]No issue comment drafted: the result is unconfirmed.[/yellow]")
+        return 1
     console.print(f"Drafted issue comment (not posted): {work / 'issue-comment.md'}")
     return 0
 

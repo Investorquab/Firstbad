@@ -43,10 +43,17 @@ class Result:
     bug_found: bool = False
     present_since_oldest: str | None = None  # bug already in the oldest runnable release
     notes: list[str] = field(default_factory=list)
+    needs_ok: bool = False  # a model wrote the test: believe it only if it can also pass
+
+    @property
+    def unconfirmed(self) -> bool:
+        """The bug showed, but the test never passed, so it may just always fail."""
+        passed = any(v.status is Status.OK for v in self.verdicts.values())
+        return self.needs_ok and self.bug_found and not passed
 
     @property
     def still_broken(self) -> bool | None:
-        if self.latest is None:
+        if self.latest is None or self.unconfirmed:
             return None
         if self.latest.status is Status.BUG and self.latest.version != self.releases[-1]:
             return None  # newer releases couldn't run the test, so nobody knows
@@ -65,7 +72,7 @@ class Result:
         return self.fixed.after if self.fixed else None
 
     def affected_specifier(self) -> str | None:
-        if not self.bug_found:
+        if not self.bug_found or self.unconfirmed:
             return None
         lower = self.broke_in or self.present_since_oldest
         parts = []
@@ -78,6 +85,8 @@ class Result:
     def pin_advice(self) -> str:
         if not self.bug_found:
             return "No release showed the bug."
+        if self.unconfirmed:
+            return "None: the test never passed, so this result is unconfirmed."
         if self.still_broken is False and self.fixed_in:
             return f"Upgrade to {self.fixed_in} or later."
         if self.still_broken is False:

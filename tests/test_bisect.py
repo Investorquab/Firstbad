@@ -107,3 +107,14 @@ def test_limit_while_narrowing_keeps_the_latest_result():
     assert res.bug_found and res.still_broken is False and res.fixed is None
     assert dict(answer_rows(res))["Fixed in"] == "not found"
     assert "Upgrade to 1.59" in res.pin_advice()
+
+
+def test_model_test_that_never_passes_is_unconfirmed():
+    res, _ = run([B] * 6)
+    assert res.still_broken is True  # your own test is trusted
+    res.needs_ok = True
+    assert res.unconfirmed and res.still_broken is None and res.affected_specifier() is None
+    assert dict(answer_rows(res))["Answer"].startswith("Unconfirmed")
+    res, _ = run([B, B, G])
+    res.needs_ok = True
+    assert not res.unconfirmed and res.fixed_in == "1.2"
