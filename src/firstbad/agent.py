@@ -35,8 +35,9 @@ PROTOCOL = """\
 The test is one Python file run as `python -I test.py` in a fresh virtual
 environment where only {package}=={{version}} (and its dependencies) is installed.
 - Exit normally (code 0) when the behaviour is CORRECT. If the correct behaviour
-  is to raise an error, catch that error and exit normally; an uncaught error
-  counts as "can't run", not as correct.
+  is to raise an error, catch that one error (by its type, or by checking its type
+  name or message) and exit normally. Let every other error through: older
+  releases may fail for unrelated reasons, and that must not count as correct.
 - Raise AssertionError when the bug is PRESENT, and put a short description of
   the symptom in the assertion message. The symptom phrase you pass to
   write_test must appear in that message word for word, as one string literal.
@@ -44,7 +45,8 @@ environment where only {package}=={{version}} (and its dependencies) is installe
   test; it is not counted as the bug.
 - The home folder is new and empty, and no API keys or other settings are in the
   environment. If the package needs a config file or a key, the test must create
-  a config or set a dummy key itself.
+  a config or set a dummy key itself. Create a config with the package's own
+  command or function and then edit it; don't write one from scratch.
 - No network access. Don't read or write files outside the current directory.
   Don't install anything. Keep it short: only what reproduces the bug.
 """
@@ -175,6 +177,12 @@ class TestWriter:
                 "this test always fails, so it proves nothing; check the behaviour and "
                 "exit normally when it is correct (use inspect_package to explore)",
             )
+        if _hides_errors(tree):
+            return self._reject(
+                args,
+                "an 'except Exception' (or bare except) here hides unrelated errors; catch "
+                "only the specific error, or check it and 'raise' anything else",
+            )
         self.writes += 1
         self.code, self.symptom = code, symptom
         self.test_path.write_text(code, encoding="utf-8")
@@ -277,6 +285,21 @@ def _always_fails(tree: ast.Module) -> bool:
         for node in ast.walk(tree)
     )
     return fails and not can_exit
+
+
+def _hides_errors(tree: ast.AST) -> bool:
+    """Whether a handler catches everything and never re-raises or asserts."""
+    broad = {"Exception", "BaseException"}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ExceptHandler):
+            continue
+        types = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+        if not any(t is None or (isinstance(t, ast.Name) and t.id in broad) for t in types):
+            continue
+        inside = (n for stmt in node.body for n in ast.walk(stmt))
+        if not any(isinstance(n, ast.Raise | ast.Assert) for n in inside):
+            return True
+    return False
 
 
 def _sha(text: str) -> str:
@@ -448,7 +471,9 @@ def explain_change(
             ),
             timeout_seconds=180,
         )
-        result = reader.run(f"RELEASE NOTES (data):\n<<<\n{notes}\n>>>")
+        result = reader.run(
+            f"RELEASE NOTES (data):\n<<<\n{notes}\n>>>"
+        )
     info["run_state"] = getattr(result, "run_state", None)
     info["stats"] = _stats(result)
     reason = getattr(result, "output", None)

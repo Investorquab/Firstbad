@@ -211,3 +211,14 @@ def test_inspect_package(tmp_path):
     for _ in range(MAX_INSPECTS):
         last = look("search", "no-such-text-anywhere")
     assert last["error"] == "no inspections left"
+
+
+def test_test_that_hides_errors_is_rejected(tmp_path):
+    w = writer(tmp_path)
+    body = "try:\n    x = 1\nexcept {}:\n    {}\nassert x == 2, 'total is wrong'\n"
+    for kind in ("Exception as e", "(ValueError, BaseException)", ""):
+        error = json.loads(w.write_test(body.format(kind, "x = 2"), "total is wrong"))["error"]
+        assert "hides unrelated errors" in error
+    assert json.loads(w.write_test(body.format("ValueError", "x = 2"), "total is wrong"))["ok"]
+    checked = "if type(e).__name__ != 'MyError': raise"
+    assert json.loads(w.write_test(body.format("Exception as e", checked), "total is wrong"))["ok"]
