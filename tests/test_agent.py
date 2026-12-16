@@ -62,7 +62,7 @@ def test_agent_reproduces_and_ledger_confirms(tmp_path, openminion_config):
 def test_model_claim_without_ledger_is_rejected(tmp_path, openminion_config):
     # The model says it reproduced the bug, but the test passed.
     steps = [
-        call("write_test", {"code": FINE, "symptom": "total is wrong"}, "c1"),
+        call("write_test", {"code": FINE, "symptom": "fine"}, "c1"),
         call("run_test", {"version": "1.2"}, "c2"),
         text("Reproduced the bug on 1.2!"),
     ]
@@ -104,6 +104,8 @@ def test_writer_rejects_bad_input(tmp_path):
     assert json.loads(w.run_test("1.2"))["error"] == "call write_test first"
     assert "SyntaxError" in json.loads(w.write_test("def (:", "x"))["error"]
     assert json.loads(w.write_test(BUG, "   "))["error"] == "symptom is empty"
+    assert "word for word" in json.loads(w.write_test(BUG, "sum is off"))["error"]
+    assert w.code == ""  # a rejected test is not kept
     assert json.loads(w.write_test(BUG, "total is wrong"))["ok"]
     assert "unknown release" in json.loads(w.run_test("9.9"))["error"]
 

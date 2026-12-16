@@ -30,9 +30,13 @@ The test is one Python file run as `python -I test.py` in a fresh virtual
 environment where only {package}=={{version}} (and its dependencies) is installed.
 - Exit normally (code 0) when the behaviour is CORRECT.
 - Raise AssertionError when the bug is PRESENT, and put a short description of
-  the symptom in the assertion message.
+  the symptom in the assertion message. The symptom phrase you pass to
+  write_test must appear in that message word for word, as one string literal.
 - Any other failure (ImportError, TypeError...) means the release can't run the
   test; it is not counted as the bug.
+- The home folder is new and empty, and no API keys or other settings are in the
+  environment. If the package needs a config file or a key, the test must create
+  a config or set a dummy key itself.
 - No network access. Don't read or write files outside the current directory.
   Don't install anything. Keep it short: only what reproduces the bug.
 """
@@ -131,7 +135,7 @@ class TestWriter:
                 self._log("write_test", args, {"ok": False, "error": "test too long"})
             )
         try:
-            ast.parse(code)
+            tree = ast.parse(code)
         except SyntaxError as exc:
             return json.dumps(
                 self._log("write_test", args, {"ok": False, "error": f"SyntaxError: {exc}"})
@@ -141,6 +145,12 @@ class TestWriter:
             return json.dumps(
                 self._log("write_test", args, {"ok": False, "error": "symptom is empty"})
             )
+        if not _has_literal(tree, symptom):
+            error = (
+                "the symptom phrase is not in the test; copy it word for word into "
+                "the AssertionError message, inside one string literal"
+            )
+            return json.dumps(self._log("write_test", args, {"ok": False, "error": error}))
         self.code, self.symptom = code, symptom
         self.test_path.write_text(code, encoding="utf-8")
         return json.dumps(self._log("write_test", args, {"ok": True}))
@@ -192,6 +202,16 @@ class TestWriter:
                 return Verdict(reported, Status.BUG, res.get("reason", ""))
             return None
         return None
+
+
+def _has_literal(tree: ast.AST, phrase: str) -> bool:
+    """Whether a string in the code contains the phrase, so a failure can print it."""
+    return any(
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and phrase.lower() in node.value.lower()
+        for node in ast.walk(tree)
+    )
 
 
 def _sha(text: str) -> str:
