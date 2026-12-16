@@ -51,7 +51,7 @@ pip install git+https://github.com/Investorquab/firstbad
 firstbad demo
 ```
 
-The demo reproduces OpenMinion #251 (a provider failure returned as a normal answer) on real OpenMinion releases. Its test points every proxy at a dead local port, so nothing leaves your machine and no key is needed. It takes about 2 minutes on GitHub's Linux runners with `uv` installed, and took 7 to 11 minutes on a Windows PC without it; most of that is installing releases, and a second run reuses them.
+The demo reproduces OpenMinion #251 (a provider failure returned as a normal answer) on real OpenMinion releases. Its test points every proxy at a dead local port, so nothing leaves your machine and no key is needed. It takes about 2 minutes on GitHub's Linux runners with `uv` installed, and took 7 to 11 minutes on a Windows PC; most of that is installing releases, and a second run reuses them.
 
 The end of the output (Linux, 16 Dec 2026):
 
