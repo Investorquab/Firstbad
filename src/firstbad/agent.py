@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -17,6 +18,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from .envs import EnvManager, InstallError
+from .inspector import KINDS, inspect_release
 from .pypi import Release
 from .runner import TestRunner
 from .verdict import Status, Verdict
@@ -24,6 +27,8 @@ from .verdict import Status, Verdict
 MAX_TEST_CHARS = 20000
 MAX_WRITES = 4
 MAX_RUNS = 8
+MAX_INSPECTS = 10
+TOKEN_BUDGET = 300_000  # OpenMinion's own default, 100,000, can end a run half way
 MAX_REJECTED = 6  # rejected tests don't use up a write, but they do have a limit
 
 PROTOCOL = """\
@@ -49,6 +54,9 @@ You turn a bug report about the Python package {package} into a minimal test.
 
 {protocol}
 Steps:
+0. If you need to know how the package works, use inspect_package, up to {inspects}
+   times. Never use a test to explore: a test must check the reported behaviour
+   and must be able to pass. One that always fails proves nothing.
 1. Call write_test with the test code and a short symptom phrase that appears
    in your AssertionError message.
 2. Call run_test on release {reported} (the release the bug was reported on).
@@ -105,7 +113,10 @@ class TestWriter:
         timeout: float = 180,
         runner_factory: Callable[..., TestRunner] | None = None,
         on_event: Callable[[str, dict], None] | None = None,
+        envs: EnvManager | None = None,
     ) -> None:
+        self.envs = envs or EnvManager(package)
+        self.inspects = 0
         self.package = package
         self.releases = {r.version: r for r in releases}
         self.order = [r.version for r in releases]
@@ -158,6 +169,12 @@ class TestWriter:
                 "the AssertionError message, inside one string literal"
             )
             return self._reject(args, error)
+        if _always_fails(tree):
+            return self._reject(
+                args,
+                "this test always fails, so it proves nothing; check the behaviour and "
+                "exit normally when it is correct (use inspect_package to explore)",
+            )
         self.writes += 1
         self.code, self.symptom = code, symptom
         self.test_path.write_text(code, encoding="utf-8")
@@ -193,6 +210,26 @@ class TestWriter:
         }
         return json.dumps(self._log("run_test", args, result))
 
+    def inspect_package(self, version: str, what: str, query: str) -> str:
+        args = {"version": version, "what": what, "query": query}
+
+        def fail(error: str) -> str:
+            return json.dumps(self._log("inspect_package", args, {"ok": False, "error": error}))
+
+        if version not in self.releases:
+            return fail("unknown release")
+        if what not in KINDS or not query.strip():
+            return fail(f"what must be one of {', '.join(KINDS)}, with a query")
+        if self.inspects >= MAX_INSPECTS:
+            return fail("no inspections left")
+        self.inspects += 1
+        try:
+            python = self.envs.ensure(version)
+        except InstallError as exc:
+            return fail(f"install failed: {exc}")
+        output = inspect_release(python, self.package, what, query.strip())
+        return json.dumps(self._log("inspect_package", args, {"ok": True, "output": output}))
+
     def list_releases(self) -> str:
         return json.dumps({"releases": self.order[-40:], "count": len(self.order)})
 
@@ -220,6 +257,26 @@ def _has_literal(tree: ast.AST, phrase: str) -> bool:
         and phrase.lower() in node.value.lower()
         for node in ast.walk(tree)
     )
+
+
+def _always_fails(tree: ast.Module) -> bool:
+    """Whether the test ends in a plain top-level failure with no way to exit normally."""
+    fails = any(
+        isinstance(node, ast.Raise)
+        or (
+            isinstance(node, ast.Assert)
+            and isinstance(node.test, ast.Constant)
+            and not node.test.value
+        )
+        for node in tree.body
+    )
+    exits = {"exit", "_exit", "quit", "SystemExit"}
+    can_exit = any(
+        (isinstance(node, ast.Name) and node.id in exits)
+        or (isinstance(node, ast.Attribute) and node.attr in exits)
+        for node in ast.walk(tree)
+    )
+    return fails and not can_exit
 
 
 def _sha(text: str) -> str:
@@ -260,6 +317,7 @@ def write_test_with_agent(
 ) -> Draft:
     from openminion import Agent, tool
 
+    os.environ.setdefault("OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS", str(TOKEN_BUDGET))
     protocol = PROTOCOL.format(package=writer.package)
     instructions = INSTRUCTIONS.format(
         package=writer.package,
@@ -268,6 +326,7 @@ def write_test_with_agent(
         latest=writer.order[-1],
         writes=MAX_WRITES,
         runs=MAX_RUNS,
+        inspects=MAX_INSPECTS,
     )
 
     @tool(name="write_test", description="Save the test file and its symptom phrase.")
@@ -282,6 +341,16 @@ def write_test_with_agent(
     )
     def run_test(version: str) -> str:
         return writer.run_test(version)
+
+    @tool(
+        name="inspect_package",
+        description="Look inside one release of the package. what='search': find text in its "
+        "source. what='file': read 60 lines, query 'path.py:START'. what='object': signature, "
+        "docs and members, query 'package.Class'. what='help': command-line help, query "
+        "'package subcommand'.",
+    )
+    def inspect_package(version: str, what: str, query: str) -> str:
+        return writer.inspect_package(version, what, query)
 
     @tool(
         name="list_releases",
@@ -300,7 +369,7 @@ def write_test_with_agent(
     )
     kwargs: dict[str, Any] = {
         "instructions": instructions,
-        "tools": [write_test, run_test, list_releases],
+        "tools": [write_test, run_test, inspect_package, list_releases],
         "name": "firstbad",
     }
     if config_path:

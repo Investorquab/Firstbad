@@ -13,6 +13,7 @@ def test_approver_policy():
     console = Console(file=open(os.devnull, "w"))
     a = Approver(console, lambda: code["c"], interactive=False)
     assert a("write_test", {}, "1") and a("list_releases", {}, "2")
+    assert a("inspect_package", {}, "2b")
     assert not a("run_test", {"version": "1"}, "3")  # no TTY, no --yes
     assert not a("exec.run", {}, "4")  # anything else is denied
     assert Approver(console, lambda: "x", yes=True)("run_test", {}, "5")

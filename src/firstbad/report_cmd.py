@@ -23,7 +23,8 @@ from .sources import ISSUE_URL, changes_between, fetch_changelog, fetch_issue, v
 class Approver:
     """Decides OpenMinion approval requests for FirstBad's tools.
 
-    Saving the test is allowed. Running it executes code the model wrote, so
+    Saving the test is allowed, and so is looking inside a release, which runs no
+    model-written code. Running it executes code the model wrote, so
     the user sees the code and agrees first (once per version of the code, or
     for the whole run with 'a'). --yes approves everything, for CI.
     """
@@ -39,7 +40,7 @@ class Approver:
         self.denied = 0
 
     def __call__(self, tool_name: str, args: dict, approval_id: str) -> bool:
-        if tool_name in ("write_test", "list_releases"):
+        if tool_name in ("write_test", "list_releases", "inspect_package"):
             return True
         if tool_name != "run_test":
             self.denied += 1
@@ -214,6 +215,11 @@ def cmd_report(args: argparse.Namespace) -> int:
         if tool == "write_test":
             ok = "saved" if res.get("ok") else f"[red]rejected: {res.get('error')}[/red]"
             console.print(f"  write_test  {ok}  symptom: {data['args'].get('symptom', '')!r}")
+        elif tool == "inspect_package":
+            a = data["args"]
+            note = "" if res.get("ok") else f"  {res.get('error')}"
+            line = f"  inspect     {a.get('version')} {a.get('what')}: {a.get('query')}{note}"
+            console.print(Text(line[:160]))
         elif tool == "run_test":
             if res.get("ok"):
                 console.print(

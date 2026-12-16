@@ -1,9 +1,12 @@
 import json
+from pathlib import Path
 
 from conftest import LocalEnvs
 from support.fakemodel import FakeModel, call, text, tool_names
 
+import firstbad
 from firstbad.agent import (
+    MAX_INSPECTS,
     MAX_REJECTED,
     MAX_WRITES,
     TestWriter,
@@ -38,7 +41,7 @@ def scripted(steps):
     return script
 
 
-BUG = "raise AssertionError('total is wrong')\n"
+BUG = "total = 1\nassert total == 2, 'total is wrong'\n"
 FINE = "print('fine')\n"
 
 
@@ -178,3 +181,33 @@ def test_rejected_tests_do_not_use_up_writes(tmp_path):
     for _ in range(MAX_WRITES):
         assert json.loads(w.write_test(BUG, "total is wrong"))["ok"]
     assert json.loads(w.write_test(BUG, "total is wrong"))["error"] == "no writes left"
+
+
+def test_test_that_always_fails_is_rejected(tmp_path):
+    w = writer(tmp_path)
+    for code in (
+        "x = 1\nraise AssertionError('total is wrong: ' + str(x))\n",
+        "assert False, 'total is wrong'\n",
+    ):
+        assert "always fails" in json.loads(w.write_test(code, "total is wrong"))["error"]
+    # A top-level raise is fine when the correct behaviour exits first, as in the demo.
+    demo = Path(firstbad.__file__).parent / "demos" / "openminion_251.py"
+    source = demo.read_text(encoding="utf-8")
+    assert json.loads(w.write_test(source, "returned as a normal answer"))["ok"]
+
+
+def test_inspect_package(tmp_path):
+    w = TestWriter("packaging", RELEASES, tmp_path / "w", envs=LocalEnvs())
+
+    def look(what, query, version="1.2"):
+        return json.loads(w.inspect_package(version, what, query))
+
+    assert "packaging/version.py:" in look("search", "class Version")["output"]
+    assert look("file", "packaging/version.py:1")["output"].startswith("1: ")
+    assert "no such" in look("file", "../../secrets.py")["output"]
+    assert "is_prerelease" in look("object", "packaging.version.Version")["output"]
+    assert "use: <module>" in look("help", "packaging; echo hi")["output"]
+    assert look("object", "x", version="9.9")["error"] == "unknown release"
+    for _ in range(MAX_INSPECTS):
+        last = look("search", "no-such-text-anywhere")
+    assert last["error"] == "no inspections left"
