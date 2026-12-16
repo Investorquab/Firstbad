@@ -3,7 +3,13 @@ import json
 from conftest import LocalEnvs
 from support.fakemodel import FakeModel, call, text, tool_names
 
-from firstbad.agent import TestWriter, explain_change, write_test_with_agent
+from firstbad.agent import (
+    MAX_REJECTED,
+    MAX_WRITES,
+    TestWriter,
+    explain_change,
+    write_test_with_agent,
+)
 from firstbad.pypi import Release
 from firstbad.runner import TestRunner
 
@@ -159,3 +165,16 @@ def test_explain_keeps_only_exact_quotes(openminion_config):
             agent_id="openminion",
         )
     assert reason.quote == "" and info.get("rejected") == "quote not found in the release notes"
+
+
+def test_rejected_tests_do_not_use_up_writes(tmp_path):
+    w = writer(tmp_path)
+    for _ in range(MAX_REJECTED):
+        assert not json.loads(w.write_test(BUG, "sum is off"))["ok"]
+    assert w.writes == 0
+    assert "too many rejected" in json.loads(w.write_test(BUG, "total is wrong"))["error"]
+    w = writer(tmp_path)
+    w.write_test(BUG, "sum is off")
+    for _ in range(MAX_WRITES):
+        assert json.loads(w.write_test(BUG, "total is wrong"))["ok"]
+    assert json.loads(w.write_test(BUG, "total is wrong"))["error"] == "no writes left"
