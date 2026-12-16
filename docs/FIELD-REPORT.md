@@ -9,12 +9,12 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
 | Block | How FirstBad uses it | What we saw |
 | --- | --- | --- |
 | `Agent(instructions=..., tools=[...], name=..., config_path=...)` | the test writer, with four tools | Works with any OpenAI-compatible provider by setting `providers.openai.base_url` and `model` in the config made by `openminion config init --provider openai`. `config_path` does not exist in 0.1.0, so code that passes it can't run there (the demo's "couldn't run" release). |
-| `Agent.run(message, approval_callback=..., timeout_seconds=...)` | one turn per report | `timeout_seconds` did not lengthen the turn past 300 s. One real run stopped with `Stopped: turn time limit reached (300s/300s).` while FirstBad passed 600. The limit is the brain's `max_elapsed_ms` (default 300,000), which the `OPENMINION_BRAIN_MAX_ELAPSED_MS` variable overrides. FirstBad now sets it from its own timeout. |
+| `Agent.run(message, approval_callback=..., timeout_seconds=...)` | one turn per report | One real run on #251 stopped with `Stopped: turn time limit reached (300s/300s).` while FirstBad passed `timeout_seconds=600`. We could not reproduce it: with a fake model, a turn ran 483 s under the same timeout, and `OPENMINION_BRAIN_MAX_ELAPSED_MS=60000` did not stop a turn at 60 s. The cause is still unknown. |
 | `@tool` with no options | `write_test` | OpenMinion treats it as a write with unknown reversibility and asks for approval (`allow_once`, `allow_session`, `deny`). Without an `approval_callback`, the prompt text came back as the turn's reply. FirstBad's callback allows saving the test, which runs nothing. |
 | `@tool(dangerous=True)` + `approval_callback(tool_name, args, approval_id) -> bool` | `run_test`, which executes model-written code | Every call reaches the callback. FirstBad shows the code and asks the user, once per version of the test. A denied run never executes, and a test proves it ([`test_agent.py`](../tests/test_agent.py)). |
 | `@tool(min_scope="READ_ONLY", idempotent=True)` | `list_releases` | No approval prompt, as documented. |
 | `AgentRunResult.metadata["tool_results"]` | the ledger | Each tool result (`call_id`, `ok`, `data`) is recorded. FirstBad decides from this, not from the model's text. |
-| `AgentRunResult.run_state` and run stats | saved in each report | Real runs report `llm_calls`, tokens and `tool_loop_termination_reason`. A run on openminion#251 used 10 model requests and 96,465 input tokens for 9 tool calls. |
+| `AgentRunResult.run_state` and run stats | saved in each report | Real runs report `llm_calls`, tokens and `tool_loop_termination_reason`. A run on openminion#251 used 10 model requests and 96,465 input tokens for 9 tool calls. `run_state` is `completed` even for turns that stopped unfinished; see [Bugs Found](#bugs-found). FirstBad never relies on it: it reads its own ledger. |
 | `subagent(parent, instructions=..., tools=[], output_type=ChangeReason)` | the release-notes reader | Gives a typed `{quote, why}` in 3 model requests with no tool calls. In one real run, the model's reply failed validation: `AgentOutputValidationError: Reply did not validate against ChangeReason: 2 validation errors`. FirstBad reports that and keeps the rest of the answer. |
 | `OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS` | raised to 300,000 for the test writer | With the default 100,000, a real run stopped with `I couldn't continue safely because the decision context exceeded the available token budget for this turn.` |
 | OpenMinion as a package under test | the demo bisects 28 releases, 0.1.0 to 0.1.27 | All 28 install side by side. The #251 bug shows on 0.1.1 to 0.1.4, and 0.1.5 raises `ProviderError` as it should. |
@@ -39,9 +39,12 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
    package, which used up its writes and pushed it toward tests that always fail. A read-only `inspect_package` tool
    (search source, read a file, describe an object, print command help) fixed the exploring. It reaches only the
    package's own modules, because it runs without an approval prompt.
-6. **SDK budgets shape what an agent can do.** The default token budget (100,000) and turn time (300 s) both ended
-   real test-writing runs halfway. Both can be raised with environment variables, but `timeout_seconds` alone does
-   not raise the turn time.
+6. **SDK budgets shape what an agent can do.** The default token budget (100,000) ended a real test-writing run
+   halfway; `OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS` raises it. Another real run stopped at a 300 s turn limit we could
+   not trace or reproduce.
+9. **Don't trust a status field you haven't tested.** `run_state` said `completed` for turns that stopped unfinished
+   in two different ways. Checking FirstBad's own ledger instead of the agent's status is what kept those turns from
+   being read as success.
 7. **Count model requests, not turns.** In our fake-model spike, one simple turn made about 8 model requests: memory
    extraction, two freshness checks, the tool call, a continuation, a closure check and a task restatement. The
    release-notes reader made 3 requests to return one small JSON object. That cost is invisible unless you read the
@@ -51,10 +54,10 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
 
 ### Feedback for OpenMinion, most useful first
 
-1. Let `Agent.run(timeout_seconds=...)` raise the brain's turn time limit, or say in the docs that it can't. Today a
-   longer timeout is silently cut to 300 s.
-2. Document the brain budget variables (`OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS`, `OPENMINION_BRAIN_MAX_ELAPSED_MS`)
-   next to `Agent`. We found them by reading the source.
+1. Report unfinished turns as unfinished: `run_state` is `completed` when `brain_status` is `error` or
+   `waiting_user` (see Bugs Found). At least expose that status on `AgentRunResult`.
+2. Document the brain budget variables, such as `OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS`, next to `Agent`, and say how
+   they relate to `timeout_seconds`. We found them by reading the source.
 3. Retry a `subagent(output_type=...)` reply once when it fails validation, as a structured-output helper usually
    does.
 4. Show the number of model requests a turn will make, or let a caller turn off the memory and freshness passes for
@@ -67,11 +70,19 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
 
 ### In OpenMinion
 
-- **Turn time limit ignores `timeout_seconds`** (0.1.27). Seen in a real run, and traced in the source to
-  `max_elapsed_ms` in `modules/brain/config.py`. Not filed upstream yet.
-- **Candidate, not confirmed:** in our fake-model spike, a turn whose closure check got no usable answer came back
-  with `run_state="completed"` and the text "closure judgment unavailable; turn marked unverified and stopped". We
-  have not reproduced this with a real model, so we do not claim it.
+- **`run_state` is `completed` for turns that stopped unfinished** (0.1.27, and the same code on `main` as of
+  15 Dec 2026). [`repro/run_state_unfinished.py`](repro/run_state_unfinished.py) shows it in seconds, with a local
+  fake model and no key:
+  - `same`: the closure check gets no usable answer. The turn says "closure judgment unavailable; turn marked
+    unverified and stopped", and `metadata["brain_status"]` is `error`.
+  - `varied`: the turn stops at its 24-iteration budget and asks "Continue for up to 12 more iterations? (y/n)".
+    `brain_status` is `waiting_user`.
+
+  In both, `AgentRunResult.run_state` is `completed`. The cause is `_response_run_state` in
+  `services/gateway/turn/flow_models.py`, which returns `failed` only when both brain status fields are `error`.
+  Not filed upstream yet.
+- **Unexplained 300 s stop.** One real run stopped at "turn time limit reached (300s/300s)" with
+  `timeout_seconds=600`. Not reproduced, so not filed.
 
 ### In FirstBad, found by the real-model runs
 
@@ -86,7 +97,6 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
 | round 3, run 2 | the agent ran out of tokens while exploring with tests | `inspect_package` tool; token budget raised |
 | round 4, run 1 | tests treating every exception as correct made 0.1.0 and 0.1.1 look fixed | tests that catch everything are rejected |
 | round 4, run 1 | the release-notes reader was not told what the bug was, and said so | it now gets the symptom and the report |
-| round 5, #251 run 1 | the turn stopped at 300 s | turn limit follows FirstBad's timeout |
 | code review | `inspect_package` could start any installed module | limited to the package's own modules |
 | Windows run | a test opened `/dev/null` | uses `os.devnull` |
 

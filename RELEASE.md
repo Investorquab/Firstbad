@@ -13,5 +13,5 @@ First release, for Cortensor Hackathon #5.
 - Safeguards found necessary on real-model runs: empty home folder and no inherited secrets for each test; tests
   without their symptom, tests that always fail and tests that hide every error are rejected; a result whose test
   never passes is reported as unconfirmed; a bug already seen is kept when the check limit is reached; an
-  `inspect_package` tool so the agent explores without running tests; OpenMinion's token and turn-time budgets
-  raised for the test-writing loop.
+  `inspect_package` tool so the agent explores without running tests; OpenMinion's token budget raised for the
+  test-writing loop.

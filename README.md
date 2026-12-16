@@ -167,7 +167,7 @@ In the last round on #251, both runs ended without an answer rather than giving 
 | `@tool(min_scope="READ_ONLY", idempotent=True)` | `list_releases` | read-only, so no approval prompt |
 | `AgentRunResult.metadata["tool_results"]`, `run_state`, run stats | [`agent.py`](src/firstbad/agent.py), [`report_cmd.py`](src/firstbad/report_cmd.py) | the ledger; request and token counts in each report |
 | `subagent(parent, output_type=ChangeReason, tools=[])` | `explain_change` | a structured answer from the release notes |
-| `OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS`, `OPENMINION_BRAIN_MAX_ELAPSED_MS` | `write_test_with_agent` | budgets large enough for a test-writing loop |
+| `OPENMINION_BRAIN_MAX_TOTAL_LLM_TOKENS` | `write_test_with_agent` | a token budget large enough for a test-writing loop |
 | OpenMinion itself, release by release | [`demos/openminion_251.py`](src/firstbad/demos/openminion_251.py) | the demo bisects 28 OpenMinion releases |
 
 The field report covers what we learned about each block, including the limits we hit.
