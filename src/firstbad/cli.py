@@ -1,4 +1,4 @@
-"""Command line: firstbad check | demo."""
+"""Command line: firstbad check | demo | report."""
 
 from __future__ import annotations
 
@@ -218,6 +218,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common(d)
     d.set_defaults(func=cmd_demo, first="0.1.0")
+
+    from .report_cmd import add_parser as add_report
+
+    add_report(sub, common)
     return p
 
 
