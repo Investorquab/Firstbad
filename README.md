@@ -21,6 +21,8 @@ Built for Cortensor Hackathon #5 on the OpenMinion 0.1 Python SDK (`openminion>=
 x bug   . ok   ? couldn't run   (blank) not tested
 ```
 
+**Demo video (3 min):** https://youtu.be/lvugLagvp0E
+
 **Judges:** every judging criterion, with where to check it, is on one page: [`docs/JUDGES.md`](docs/JUDGES.md).
 
 ## Why not a plain bisect

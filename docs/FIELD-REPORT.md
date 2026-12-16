@@ -80,7 +80,7 @@ it. Every run mentioned here is listed in [EVIDENCE.md](EVIDENCE.md).
 
   In both, `AgentRunResult.run_state` is `completed`. The cause is `_response_run_state` in
   `services/gateway/turn/flow_models.py`, which returns `failed` only when both brain status fields are `error`.
-  Not filed upstream yet.
+  Filed as [openminion#1207](https://github.com/openminion/openminion/issues/1207).
 - **Unexplained 300 s stop.** One real run stopped at "turn time limit reached (300s/300s)" with
   `timeout_seconds=600`. Not reproduced, so not filed.
 

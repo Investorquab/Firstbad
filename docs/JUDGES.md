@@ -5,6 +5,8 @@ release is still broken. It installs real PyPI releases and searches them with o
 verdicts: ok, bug or couldn't run. An OpenMinion agent can write that test from a bug report, and FirstBad checks the
 agent's work against its own ledger.
 
+Demo video (3 min): https://youtu.be/lvugLagvp0E
+
 ## Try it in 15 minutes, with no key
 
 | Step | Do this | You should see |
@@ -42,4 +44,4 @@ The same demo runs on every push in [CI](../.github/workflows/ci.yml), and the j
   fully right in any of the 9 runs that reached the model, though one found the right fix release. The search is
   reliable; writing the test is the hard part for the model.
 - Model-written tests run without inherited secrets and with an empty home folder, but not in a sandbox.
-- The OpenMinion findings are not yet filed upstream.
+- The `run_state` finding is filed as [openminion#1207](https://github.com/openminion/openminion/issues/1207); no fix PR yet. The unexplained 300 s stop is not filed, because we could not reproduce it.
