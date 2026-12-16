@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- `firstbad check --env NAME` passes `NAME` from your shell to the test, and `--env NAME=VALUE` sets it. No other
-  variables from your shell reach the test. Named variables are part of the verdict cache key.
+Nothing yet.
 
 ## Publishing to PyPI
 
@@ -17,9 +16,9 @@ pypi.org (Account settings, Publishing): project `firstbad`, owner `Investorquab
 2. Run `python scripts/check.py`, commit, and push `main`.
 3. `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 
-## v0.1.0 (17 Dec 2026)
+## v0.1.0 (16 Dec 2026)
 
-First release, for Cortensor Hackathon #5.
+First release, for Cortensor Hackathon #5. Published to PyPI as `firstbad`.
 
 - `firstbad check PACKAGE --test FILE`: find where a bug starts and stops across PyPI releases. Each run is a bug,
   ok or couldn't-run verdict, and couldn't-run releases are never counted either way.
@@ -32,3 +31,5 @@ First release, for Cortensor Hackathon #5.
   never passes is reported as unconfirmed; a bug already seen is kept when the check limit is reached; an
   `inspect_package` tool so the agent explores without running tests; OpenMinion's token budget raised for the
   test-writing loop.
+- `firstbad check --env NAME` passes `NAME` from your shell to the test, and `--env NAME=VALUE` sets it. No other
+  variables from your shell reach the test. Named variables are part of the verdict cache key.
