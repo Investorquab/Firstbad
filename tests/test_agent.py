@@ -149,9 +149,11 @@ def test_explain_keeps_only_exact_quotes(openminion_config):
             "1.2",
             "the bug stopped",
             NOTES,
+            bug="Symptom: total is wrong",
             config_path=openminion_config(fm.base_url),
             agent_id="openminion",
         )
+        assert "Symptom: total is wrong" in json.dumps(fm.requests)
     assert reason and reason.quote == "Fix the total when the list is empty."
 
     def invented(body):

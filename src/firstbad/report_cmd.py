@@ -132,6 +132,7 @@ def explain(
     config_path,
     agent_id,
     model,
+    bug: str = "",
 ) -> dict:
     """Find the release-note line behind the change FirstBad found."""
     from .agent import explain_change
@@ -172,6 +173,7 @@ def explain(
             boundary.after,
             change,
             notes,
+            bug=bug,
             config_path=config_path,
             agent_id=agent_id,
             model=model,
@@ -276,6 +278,7 @@ def cmd_report(args: argparse.Namespace) -> int:
             config_path=args.config,
             agent_id=args.agent_id,
             model=args.model,
+            bug=f"Symptom: {draft.symptom}\n\nReport: {text[:1500]}",
         )
         if extra.get("quote"):
             console.print(Text("\nWhy it changed (release notes):", style="bold"))
