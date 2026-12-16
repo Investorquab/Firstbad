@@ -17,7 +17,10 @@ from importlib import resources
 from support.fakemodel import FakeModel, call, text, tool_names
 
 code = (resources.files("firstbad") / "demos" / "openminion_251.py").read_text()
-QUOTE = "surface typed provider failures after retry exhaustion instead of reporting successful completion."
+QUOTE = (
+    "surface typed provider failures after retry exhaustion instead of reporting "
+    "successful completion."
+)
 state = {"i": 0}
 
 
@@ -38,7 +41,7 @@ def script(body):
             json.dumps(
                 {
                     "quote": QUOTE,
-                    "why": "This release stopped reporting provider failures as successful completions.",
+                    "why": "This release stopped reporting provider failures as successes.",
                 }
             )
         )
@@ -66,7 +69,10 @@ with FakeModel(script) as fm:
     cfg = json.loads(cfgp.read_text())
     cfg["providers"]["openai"].update(base_url=fm.base_url, model="fake")
     cfgp.write_text(json.dumps(cfg))
-    report = "Provider connection failure is returned as a successful answer (run_state=completed, no exception). Seen on openminion 0.1.4."
+    report = (
+        "Provider connection failure is returned as a successful answer "
+        "(run_state=completed, no exception). Seen on openminion 0.1.4."
+    )
     rc = subprocess.run(
         [
             sys.executable,
