@@ -1,3 +1,5 @@
+import os
+
 from rich.console import Console
 
 from firstbad.bisect import search
@@ -8,7 +10,7 @@ from firstbad.verdict import Status, Verdict
 
 def test_approver_policy():
     code = {"c": "print(1)"}
-    console = Console(file=open("/dev/null", "w"))
+    console = Console(file=open(os.devnull, "w"))
     a = Approver(console, lambda: code["c"], interactive=False)
     assert a("write_test", {}, "1") and a("list_releases", {}, "2")
     assert not a("run_test", {"version": "1"}, "3")  # no TTY, no --yes
