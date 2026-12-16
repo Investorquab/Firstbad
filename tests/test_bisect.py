@@ -1,5 +1,6 @@
 from firstbad.bisect import as_yes_no, search
 from firstbad.pypi import Release
+from firstbad.report import answer_rows
 from firstbad.verdict import Status, Verdict
 
 B, G, C = Status.BUG, Status.OK, Status.CANT_RUN
@@ -88,3 +89,21 @@ def test_budget_limit_noted():
     res, calls = run([G] * 30 + [B] * 30, max_checks=3)
     assert len(calls) == 3
     assert any("limit" in n for n in res.notes)
+
+
+def test_bug_seen_before_the_limit_is_not_lost():
+    # Newer and older releases can't run; the limit hits while looking for the oldest.
+    res, _ = run([C] * 20 + [B] + [C] * 5, known_bad="1.20", max_checks=10)
+    assert res.bug_found
+    assert res.still_broken is None  # the newest releases gave no result
+    rows = dict(answer_rows(res))
+    assert "Answer" not in rows
+    assert "1.20" in rows["Broke in"] and "not found" in rows["Broke in"]
+    assert rows["Fixed in"] == "not found"
+
+
+def test_limit_while_narrowing_keeps_the_latest_result():
+    res, _ = run([B] * 30 + [G] * 30, max_checks=3)
+    assert res.bug_found and res.still_broken is False and res.fixed is None
+    assert dict(answer_rows(res))["Fixed in"] == "not found"
+    assert "Upgrade to 1.59" in res.pin_advice()

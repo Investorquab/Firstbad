@@ -48,6 +48,8 @@ class Result:
     def still_broken(self) -> bool | None:
         if self.latest is None:
             return None
+        if self.latest.status is Status.BUG and self.latest.version != self.releases[-1]:
+            return None  # newer releases couldn't run the test, so nobody knows
         return self.latest.status is Status.BUG
 
     @property
@@ -78,6 +80,8 @@ class Result:
             return "No release showed the bug."
         if self.still_broken is False and self.fixed_in:
             return f"Upgrade to {self.fixed_in} or later."
+        if self.still_broken is False:
+            return f"Upgrade to {self.latest.version} (the exact fix release wasn't found)."
         if self.broke:
             return f"Pin below {self.broke.after} (last good: {self.broke.before})."
         return "No good release found in the tested range."
@@ -151,6 +155,8 @@ class Searcher:
             self._search(result, known_bad)
         except _Budget:
             result.notes.append(f"Stopped after {self.max_checks} checks (the limit).")
+        if any(v.status is Status.BUG for v in self.verdicts.values()):
+            result.bug_found = True  # also when the search stopped before using it
         result.verdicts = {self.releases[i].version: v for i, v in sorted(self.verdicts.items())}
         result.notes.extend(self.notes)
         return result

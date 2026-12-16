@@ -43,7 +43,10 @@ def answer_rows(result: Result) -> list[tuple[str, str]]:
         latest = result.releases[-1]
         return [("Answer", f"No tested release showed the bug (latest tested: {latest}).")]
     still = {True: "yes", False: "no", None: "unknown"}[result.still_broken]
-    rows = [("Still broken on latest", f"{still} ({result.latest.version})")]
+    where = result.latest.version
+    if result.still_broken is None:
+        where = f"newer releases couldn't run the test; last one that could: {where}"
+    rows = [("Still broken on latest", f"{still} ({where})")]
     if result.broke:
         rows.append(("Broke in", _boundary_text(result.broke)))
     elif result.present_since_oldest:
@@ -53,8 +56,13 @@ def answer_rows(result: Result) -> list[tuple[str, str]]:
                 f"{result.present_since_oldest} or earlier (no older release showed a result)",
             )
         )
+    else:
+        shown = [v.version for v in result.verdicts.values() if v.status is Status.BUG]
+        rows.append(("Broke in", f"not found (the bug shows on {', '.join(shown)})"))
     if result.fixed:
         rows.append(("Fixed in", _boundary_text(result.fixed)))
+    elif not result.still_broken:
+        rows.append(("Fixed in", "not found"))
     spec = result.affected_specifier()
     if spec:
         rows.append(("Affected", spec))
