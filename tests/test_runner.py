@@ -59,3 +59,17 @@ def test_runner_hides_secrets_and_home(tmp_path, monkeypatch):
     )
     verdict = runner.check(Release("1.0", "", None, False))
     assert verdict.status is Status.OK, verdict.reason
+
+
+def test_inspect_only_runs_the_packages_own_modules():
+    import sys
+    from pathlib import Path
+
+    from firstbad.inspector import inspect_release
+
+    python = Path(sys.executable)
+    refused = "only the package's own modules"
+    assert refused in inspect_release(python, "rich", "help", "this")
+    assert refused in inspect_release(python, "rich", "object", "os.system")
+    assert "rich.console" in inspect_release(python, "rich", "object", "rich.console.Console")
+    assert "usage" in inspect_release(python, "rich", "help", "rich.markdown").lower()

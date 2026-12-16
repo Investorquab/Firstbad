@@ -27,6 +27,25 @@ def files():
             yield f
 
 
+def tops():
+    names = set()
+    for f in importlib.metadata.distribution(package).files or []:
+        head = f.parts[0] if f.parts else ""
+        if head.endswith((".dist-info", ".data")) or head in ("..", "__pycache__"):
+            continue
+        name = head[:-3] if head.endswith(".py") else head
+        if name.isidentifier() and (head.endswith(".py") or len(f.parts) > 1):
+            names.add(name)
+    return names
+
+
+def own(name):
+    if name.split(".")[0] in tops():
+        return True
+    print(f"only the package's own modules: {', '.join(sorted(tops())) or '(none found)'}")
+    return False
+
+
 def search():
     hits = 0
     for f in files():
@@ -64,6 +83,8 @@ def signature(obj):
 
 
 def object_():
+    if not own(query):
+        return
     parts = query.split(".")
     for i in range(len(parts), 0, -1):
         try:
@@ -89,6 +110,8 @@ def help_():
         words.pop()
     if not words or not all(re.fullmatch(r"[A-Za-z][\w.-]*", w) for w in words):
         return print("use: <module> [subcommand ...]")
+    if not own(words[0]):
+        return
     p = subprocess.run(
         [sys.executable, "-m", *words, "--help"], capture_output=True, text=True, timeout=60
     )
