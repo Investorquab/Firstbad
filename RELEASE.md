@@ -8,7 +8,7 @@ Nothing yet.
 
 The `release` workflow publishes when a `v*` tag is pushed, using PyPI trusted publishing, so no token is stored in
 the repository. Before the first release, the PyPI account owner adds a pending trusted publisher at
-pypi.org (Account settings, Publishing): project `firstbad`, owner `Investorquab`, repository `firstbad`, workflow
+pypi.org (Account settings, Publishing): project `firstbad`, owner `Investorquab`, repository `Firstbad` (the case GitHub reports; `firstbad` was rejected), workflow
 `release.yml`, environment `pypi`. Then:
 
 1. Set `version` in `pyproject.toml` and `__version__` in `src/firstbad/__init__.py`, and move "Unreleased" above
