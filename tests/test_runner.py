@@ -1,23 +1,8 @@
-import sys
-from pathlib import Path
+from conftest import LocalEnvs
 
 from firstbad.pypi import Release
 from firstbad.runner import TestRunner
 from firstbad.verdict import Status
-
-
-class LocalEnvs:
-    """Stand-in for EnvManager: runs tests in this interpreter, no installs."""
-
-    extra: list = []
-    python = sys.executable
-
-    def __init__(self):
-        self.calls = 0
-
-    def ensure(self, version):
-        self.calls += 1
-        return Path(sys.executable)
 
 
 def write(tmp_path, body):
