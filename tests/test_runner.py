@@ -39,3 +39,23 @@ def test_runner_isolated_workdir(tmp_path):
     test = write(tmp_path, "import os\nassert os.getcwd() == os.environ['FIRSTBAD_WORKDIR']\n")
     runner = TestRunner("pkg", test, envs=LocalEnvs(), cache_dir=tmp_path / "c")
     assert runner.check(Release("1.0", "", None, False)).status is Status.OK
+
+
+def test_runner_hides_secrets_and_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "real-secret")
+    monkeypatch.setenv("OPENMINION_HOME", str(tmp_path / "live"))
+    test = write(
+        tmp_path,
+        "import os\n"
+        "from pathlib import Path\n"
+        "assert 'real-secret' not in os.environ.values(), 'secret leaked'\n"
+        "assert 'OPENMINION_HOME' not in os.environ, 'live home leaked'\n"
+        "work = Path(os.environ['FIRSTBAD_WORKDIR']).resolve()\n"
+        "assert work in Path.home().resolve().parents, 'real home used'\n"
+        "assert os.environ['EXTRA'] == 'yes', 'extra env lost'\n",
+    )
+    runner = TestRunner(
+        "pkg", test, envs=LocalEnvs(), cache_dir=tmp_path / "c", env={"EXTRA": "yes"}
+    )
+    verdict = runner.check(Release("1.0", "", None, False))
+    assert verdict.status is Status.OK, verdict.reason

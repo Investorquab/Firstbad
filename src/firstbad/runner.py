@@ -16,9 +16,34 @@ from .envs import EnvManager, InstallError, cache_root
 from .pypi import Release
 from .verdict import Status, Verdict, classify
 
+# The only variables a test inherits. Everything else, API keys included, stays out.
+_PASS_ENV = {
+    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "OS",
+    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "TEMP", "TMP", "TMPDIR",
+    "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "TZ", "LD_LIBRARY_PATH",
+}  # fmt: skip
+_ENV_RULES = "isolated-env-1"  # part of the cache key: change it when the rules change
+
+
+def isolated_env(work: Path) -> dict[str, str]:
+    """The environment for one test run: no secrets, and an empty home folder."""
+    home = work / "home"
+    local, roaming = home / "AppData" / "Local", home / "AppData" / "Roaming"
+    for folder in (local, roaming):
+        folder.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k.upper() in _PASS_ENV}
+    env.update(
+        HOME=str(home),
+        USERPROFILE=str(home),
+        LOCALAPPDATA=str(local),
+        APPDATA=str(roaming),
+    )
+    return env
+
 
 def test_key(test_source: str, symptom: str | None, extra: list[str], python: str) -> str:
-    material = json.dumps([test_source, symptom or "", sorted(extra), python])
+    material = json.dumps([test_source, symptom or "", sorted(extra), python, _ENV_RULES])
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
@@ -114,17 +139,17 @@ class TestRunner:
                 time.monotonic() - started,
             )
         self.runs += 1
-        env = dict(os.environ)
-        env.update(self.extra_env)
-        env.update(
-            {
-                "FIRSTBAD_PACKAGE": self.package,
-                "FIRSTBAD_VERSION": release.version,
-                "PYTHONIOENCODING": "utf-8",
-            }
-        )
-        with tempfile.TemporaryDirectory(prefix="firstbad-") as work:
-            env["FIRSTBAD_WORKDIR"] = work
+        with tempfile.TemporaryDirectory(prefix="firstbad-", ignore_cleanup_errors=True) as work:
+            env = isolated_env(Path(work))
+            env.update(self.extra_env)
+            env.update(
+                {
+                    "FIRSTBAD_PACKAGE": self.package,
+                    "FIRSTBAD_VERSION": release.version,
+                    "FIRSTBAD_WORKDIR": work,
+                    "PYTHONIOENCODING": "utf-8",
+                }
+            )
             try:
                 proc = subprocess.run(
                     [str(python), "-I", str(self.test_file)],
